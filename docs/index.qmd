@@ -1,0 +1,152 @@
+---
+title: "Hollywood age gaps analysis"
+author: "Tamás Nagy"
+format: 
+  html:
+    toc: true
+    embed-resources: true
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+# Summary
+
+In this quarto document, we will explore the age gaps between actors in Hollywood movies. We will analyze the data, visualize the distributions, and fit linear models to understand the relationship between age differences and movie release years.
+
+```{r}
+library(tidyverse)
+library(modelsummary)
+library(lmerTest)
+library(performance)
+
+theme_set(theme_minimal())
+
+```
+
+
+```{r}
+gaps <- read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2023/2023-02-14/age_gaps.csv')
+
+```
+
+# Explore data
+
+In this chunk, we will explore the dataset to understand its structure and contents. We will look at the first few rows, check for missing values, and get a summary of the variables.
+
+```{r}
+gaps |> 
+  glimpse()
+
+gaps |> 
+  ggplot() +
+  aes(x = age_difference) +
+  geom_histogram()
+
+```
+
+Check the distribution of the ages of the actors in the dataset. We will create a histogram to visualize the age distribution for both actors.
+
+```{r}
+gaps |> 
+  select(actor_1_age, actor_2_age) |> 
+  pivot_longer(cols = c(actor_1_age, actor_2_age),
+               values_to = "age") |> 
+  ggplot() +
+  aes(x = age, fill = name) +
+  geom_histogram(alpha = .5)
+
+```
+
+What are the largest age differences in the dataset? We will sort the data by age difference and display the top 5 entries.
+
+
+```{r}
+gaps |> 
+  arrange(-age_difference) |> 
+  head(5)
+```
+
+How many couples are in each movie? The most is in "Love Actually" with 7 couples. Let's check the number of couples in each movie and filter for the movie with the most couples.
+
+```{r}
+gaps |> 
+  count(couple_number)
+
+gaps |> 
+  filter(couple_number == 7) 
+  
+gaps |> 
+  filter(movie_name == "Love Actually")
+  
+```
+
+# Analyze the effect of release year on age difference
+
+First, let's visualize the relationship between the release year of the movie and the age difference between actors. We will create a scatter plot with a linear regression line to see if there is any trend over time.
+
+```{r}
+gaps |> 
+  ggplot() +
+  aes(x = release_year, y = age_difference) +
+  geom_point(alpha = .4) +
+  geom_smooth(method = "lm")
+```
+
+However, linear regression does not account for the fact that multiple couples can be from the same movie. To address this, we will fit a linear mixed-effects model (LMEM) that includes a random effect for the movie name. This will allow us to account for the variability between movies while still examining the relationship between release year and age difference.
+
+```{r}
+
+gaps_lm <- lm(age_difference ~ release_year, data = gaps)
+gaps_lmer <- lmer(age_difference ~ release_year + (1 | movie_name), data = gaps)
+
+modelsummary(list("LM" = gaps_lm, "LMEM" = gaps_lmer),
+             statistic = NULL,
+             estimate = "{estimate}{stars} [{conf.low}, {conf.high}]")
+
+```
+
+Let's check the assumptions of the linear model. We will look at the residuals to see if they are normally distributed and if there is any pattern that suggests a violation of the assumptions.
+
+```{r}
+check_model(gaps_lm)
+```
+
+The datset is structured so that actor 1 is always the older actor. Let's check the distribution of genders in the dataset. We will create a bar plot to visualize the counts of each gender for both actors.
+
+```{r}
+
+# Ugly way of pivoting the data
+gaps_genders <-
+  gaps |> 
+  select(character_1_gender, character_2_gender) |> 
+  pivot_longer(everything(), names_to = "name1", values_to = "gender")
+
+gaps_ages <-
+  gaps |> 
+  select(actor_1_age, actor_2_age) |> 
+  pivot_longer(everything(), names_to = "name2", values_to = "age")
+
+bind_cols(gaps_genders, gaps_ages) |> 
+  ggplot() +
+  aes(x = age, fill = gender) +
+  geom_histogram(alpha = .5)
+
+gaps |> 
+  count(character_1_gender)
+
+```
+
+There is not much difference in the gender based age histograms from the original, because actor 1 is usually the man.
+
+
+# Conclusion
+
+In this analysis, we explored the age gaps between actors in Hollywood movies. We found that there are significant age differences between actors, with some couples having large age gaps. The distribution of ages shows that actor 1 is generally older than actor 2, and the gender distribution indicates that most actor 1s are male while most actor 2s are female.
+
+
+
+
+
+
+
